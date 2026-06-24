@@ -48,7 +48,21 @@ input {
   padding: 9px 11px;
 }
 
-input:focus {
+textarea {
+  width: 100%;
+  min-height: 132px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+  padding: 10px 11px;
+}
+
+input:focus,
+textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(15, 143, 128, 0.14);
 }
@@ -141,14 +155,45 @@ h2 {
   margin-top: 20px;
 }
 
-.config-form label {
+.config-form label,
+.distribute-form label {
   display: grid;
   gap: 7px;
 }
 
-.config-form label span {
+.config-form label span,
+.distribute-form label span {
   color: var(--muted);
   font-size: 14px;
+  font-weight: 700;
+}
+
+.distribute-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 220px);
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.distribute-form label:first-child,
+.distribute-form label:nth-child(2) {
+  grid-column: 1 / -1;
+}
+
+.distribute-form button {
+  min-height: 42px;
+  align-self: end;
+  background: var(--accent);
+  color: white;
+}
+
+.distribute-form button:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -324,5 +369,9 @@ pre {
   .facts div {
     grid-template-columns: 1fr;
     gap: 5px;
+  }
+
+  .distribute-form {
+    grid-template-columns: 1fr;
   }
 }

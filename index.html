@@ -36,7 +36,7 @@
               </label>
 
               <label>
-                <span>总发行量</span>
+                <span>最大发行量</span>
                 <input id="maxSupply" name="maxSupply" type="number" value="1000" min="1" max="20000" step="1" />
               </label>
 
@@ -54,7 +54,13 @@
 
               <label>
                 <span>初始 baseURI</span>
-                <input id="baseURI" name="baseURI" type="text" value="" placeholder="可以先留空，部署后再设置" />
+                <input
+                  id="baseURI"
+                  name="baseURI"
+                  type="text"
+                  value=""
+                  placeholder="例如 ipfs://metadataCID/"
+                />
               </label>
 
               <label class="check-row">
@@ -62,6 +68,11 @@
                 <span>tokenURI 自动拼接 .json</span>
               </label>
             </form>
+
+            <div class="preview">
+              <span>发行方式</span>
+              <code>部署时不铸造；部署成功后管理员调用 mint(to, quantity) 分批发放。</code>
+            </div>
 
             <div class="preview">
               <span>TokenURI 示例</span>
@@ -82,6 +93,44 @@
             </div>
           </section>
         </div>
+
+        <section class="panel">
+          <div class="section-head">
+            <h2>分发 NFT</h2>
+            <span class="hint">只有管理员钱包可以执行</span>
+          </div>
+
+          <div class="distribute-form">
+            <label>
+              <span>合约地址</span>
+              <input
+                id="distributionContract"
+                class="mono-input"
+                type="text"
+                placeholder="部署成功后会自动填入，也可以手动粘贴"
+                spellcheck="false"
+              />
+            </label>
+
+            <label>
+              <span>接收钱包地址</span>
+              <textarea
+                id="recipientList"
+                class="mono-input"
+                rows="6"
+                placeholder="一行一个地址，也可以用逗号分隔"
+                spellcheck="false"
+              ></textarea>
+            </label>
+
+            <label>
+              <span>每个地址发几个</span>
+              <input id="quantityPerWallet" type="number" value="1" min="1" max="50" step="1" />
+            </label>
+
+            <button id="distributeButton" type="button">分发 NFT</button>
+          </div>
+        </section>
 
         <section class="log-panel">
           <div class="log-header">

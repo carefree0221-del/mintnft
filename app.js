@@ -22,11 +22,15 @@ const contractLink = document.querySelector("#contractLink");
 const connectButton = document.querySelector("#connectButton");
 const compileButton = document.querySelector("#compileButton");
 const deployButton = document.querySelector("#deployButton");
+const distributeButton = document.querySelector("#distributeButton");
 const clearLogButton = document.querySelector("#clearLogButton");
 const resetConfigButton = document.querySelector("#resetConfigButton");
 const refreshSourceButton = document.querySelector("#refreshSourceButton");
 const configForm = document.querySelector("#configForm");
 const tokenPreview = document.querySelector("#tokenPreview");
+const distributionContract = document.querySelector("#distributionContract");
+const recipientList = document.querySelector("#recipientList");
+const quantityPerWallet = document.querySelector("#quantityPerWallet");
 
 function log(message) {
   const time = new Date().toLocaleTimeString();
@@ -88,6 +92,14 @@ function validateConfig(config) {
   return supply;
 }
 
+function validateAddress(address, label = "地址") {
+  if (!/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    throw new Error(`${label}格式不正确：${address}`);
+  }
+
+  return address;
+}
+
 function solidityString(value) {
   return JSON.stringify(value);
 }
@@ -139,6 +151,7 @@ contract MAMEnft is IERC721Metadata {
     string private constant TOKEN_SYMBOL = ${solidityString(config.nftSymbol)};
 
     address public owner;
+    uint256 public mintedSupply;
     string private baseTokenURI = ${solidityString(config.baseURI)};
 
     mapping(uint256 => address) private owners;
@@ -158,10 +171,6 @@ contract MAMEnft is IERC721Metadata {
         require(initialAdmin != address(0), "MAMEnft: admin is zero address");
         owner = initialAdmin;
         emit OwnershipTransferred(address(0), initialAdmin);
-
-        for (uint256 tokenId = 1; tokenId <= MAX_SUPPLY; tokenId++) {
-            _mint(initialAdmin, tokenId);
-        }
     }
 
     function supportsInterface(bytes4 interfaceId) external pure override returns (bool) {
@@ -179,7 +188,11 @@ contract MAMEnft is IERC721Metadata {
         return TOKEN_SYMBOL;
     }
 
-    function totalSupply() external pure returns (uint256) {
+    function totalSupply() external view returns (uint256) {
+        return mintedSupply;
+    }
+
+    function maxSupply() external pure returns (uint256) {
         return MAX_SUPPLY;
     }
 
@@ -211,6 +224,30 @@ contract MAMEnft is IERC721Metadata {
     function setBaseURI(string calldata newBaseURI) external onlyOwner {
         baseTokenURI = newBaseURI;
         emit BaseURIUpdated(newBaseURI);
+    }
+
+    function mint(address to, uint256 quantity) external onlyOwner {
+        require(to != address(0), "MAMEnft: mint to zero address");
+        require(quantity > 0, "MAMEnft: quantity is zero");
+        require(mintedSupply + quantity <= MAX_SUPPLY, "MAMEnft: max supply exceeded");
+
+        for (uint256 i = 0; i < quantity; i++) {
+            uint256 tokenId = mintedSupply + 1;
+            mintedSupply = tokenId;
+            _mint(to, tokenId);
+        }
+    }
+
+    function mintBatch(address[] calldata recipients) external onlyOwner {
+        require(recipients.length > 0, "MAMEnft: empty recipients");
+        require(mintedSupply + recipients.length <= MAX_SUPPLY, "MAMEnft: max supply exceeded");
+
+        for (uint256 i = 0; i < recipients.length; i++) {
+            require(recipients[i] != address(0), "MAMEnft: mint to zero address");
+            uint256 tokenId = mintedSupply + 1;
+            mintedSupply = tokenId;
+            _mint(recipients[i], tokenId);
+        }
     }
 
     function transferOwnership(address newOwner) external onlyOwner {
@@ -380,7 +417,7 @@ async function connectWallet() {
 
   const config = getConfig();
   if (account.toLowerCase() !== config.adminAddress.toLowerCase()) {
-    log("提醒：当前钱包不是管理员地址。部署交易可以由当前钱包发起，但 NFT 会全部发到表单里的管理员地址。");
+    log("提醒：当前钱包不是管理员地址。部署交易可以由当前钱包发起，但合约管理员会设置为表单里的管理员地址。");
   }
 
   if (compiledContract && compiledConfigKey === configKey(config)) {
@@ -481,7 +518,7 @@ async function deployContract() {
   }
 
   deployButton.disabled = true;
-  log(`正在部署，NFT 会全部发到管理员地址：${config.adminAddress}`);
+  log(`正在部署轻量版合约。部署时不会铸造 NFT，管理员地址：${config.adminAddress}`);
 
   const data = `${compiledContract.bytecode}${encodeAddressConstructor(config.adminAddress)}`;
   const txHash = await provider.request({
@@ -506,6 +543,7 @@ async function deployContract() {
 
   const base = scanBaseUrl(chainId);
   contractLink.textContent = receipt.contractAddress;
+  distributionContract.value = receipt.contractAddress;
 
   if (base) {
     contractLink.href = `${base}${receipt.contractAddress}`;
@@ -518,6 +556,107 @@ async function deployContract() {
 
 function encodeAddressConstructor(address) {
   return address.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+}
+
+function encodeUint256(value) {
+  const normalized = BigInt(value);
+  if (normalized < 0n) {
+    throw new Error("数量不能小于 0。");
+  }
+
+  return normalized.toString(16).padStart(64, "0");
+}
+
+function encodeAddressValue(address) {
+  validateAddress(address);
+  return address.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+}
+
+function encodeMintData(to, quantity) {
+  return `0x40c10f19${encodeAddressValue(to)}${encodeUint256(quantity)}`;
+}
+
+function encodeMintBatchData(recipients) {
+  const encodedRecipients = recipients.map(encodeAddressValue).join("");
+  return `0x927f59ba${encodeUint256(32)}${encodeUint256(recipients.length)}${encodedRecipients}`;
+}
+
+function parseRecipients() {
+  const recipients = recipientList.value
+    .split(/[\s,;]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (recipients.length === 0) {
+    throw new Error("请先填写接收钱包地址。");
+  }
+
+  recipients.forEach((address, index) => validateAddress(address, `第 ${index + 1} 个钱包地址`));
+  return recipients;
+}
+
+async function distributeNfts() {
+  if (!provider || !account) {
+    log("请先连接钱包。");
+    return;
+  }
+
+  const contractAddress = distributionContract.value.trim();
+  validateAddress(contractAddress, "合约地址");
+
+  const recipients = parseRecipients();
+  const quantity = Number(quantityPerWallet.value);
+
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
+    throw new Error("每个地址发放数量必须是 1 到 50 的整数。");
+  }
+
+  distributeButton.disabled = true;
+
+  if (quantity === 1) {
+    const data = recipients.length === 1 ? encodeMintData(recipients[0], 1) : encodeMintBatchData(recipients);
+    log(`正在分发 NFT：${recipients.length} 个地址，每个地址 1 个。`);
+
+    const txHash = await provider.request({
+      method: "eth_sendTransaction",
+      params: [{ from: account, to: contractAddress, data }],
+    });
+
+    log(`分发交易已发送：${txHash}`);
+    const receipt = await waitForReceipt(txHash);
+    if (receipt.status !== "0x1") {
+      throw new Error("分发交易失败，请到区块浏览器查看原因。");
+    }
+
+    log("分发成功。");
+    distributeButton.disabled = false;
+    return;
+  }
+
+  log(`正在分发 NFT：${recipients.length} 个地址，每个地址 ${quantity} 个。会逐个地址发交易。`);
+
+  for (let i = 0; i < recipients.length; i++) {
+    const recipient = recipients[i];
+    const txHash = await provider.request({
+      method: "eth_sendTransaction",
+      params: [
+        {
+          from: account,
+          to: contractAddress,
+          data: encodeMintData(recipient, quantity),
+        },
+      ],
+    });
+
+    log(`第 ${i + 1}/${recipients.length} 笔已发送：${txHash}`);
+    const receipt = await waitForReceipt(txHash);
+    if (receipt.status !== "0x1") {
+      throw new Error(`第 ${i + 1} 笔分发失败，请到区块浏览器查看原因。`);
+    }
+  }
+
+  log("分发成功。");
+  distributeButton.disabled = false;
 }
 
 async function waitForReceipt(txHash) {
@@ -557,6 +696,13 @@ compileButton.addEventListener("click", () => {
 deployButton.addEventListener("click", () => {
   deployContract().catch((error) => {
     deployButton.disabled = false;
+    log(error.message);
+  });
+});
+
+distributeButton.addEventListener("click", () => {
+  distributeNfts().catch((error) => {
+    distributeButton.disabled = false;
     log(error.message);
   });
 });
